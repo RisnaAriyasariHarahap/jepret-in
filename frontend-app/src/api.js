@@ -90,6 +90,7 @@ export async function apiFetch(path, options = {}, retried = false) {
   if (!response.ok) {
     const error = new Error(body.message || 'Terjadi kesalahan pada server')
     error.status = response.status
+    error.code = body.code
     throw error
   }
 

@@ -12,5 +12,6 @@ export function toProfile(row) {
     planId: premiumActive ? 'premium' : 'free',
     premiumUntil: row.premium_until,
     isPremium: premiumActive,
+    duetTrialCount: row.duet_trial_count ?? 0,
   }
 }

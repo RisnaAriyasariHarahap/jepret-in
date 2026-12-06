@@ -50,6 +50,13 @@ export const paymentLimiter = limiter({
   message: 'Terlalu banyak permintaan pembayaran. Coba lagi beberapa menit lagi.',
 })
 
+// Duet: polling status room dan unggah foto cukup sering, jadi batasnya lebih longgar
+export const duetLimiter = limiter({
+  windowMs: 15 * MINUTE,
+  limit: 400,
+  message: 'Terlalu banyak permintaan Duet. Coba lagi beberapa menit lagi.',
+})
+
 export const eventSubmitLimiter = limiter({
   windowMs: 15 * MINUTE,
   limit: 30,

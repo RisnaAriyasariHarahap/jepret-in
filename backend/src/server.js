@@ -13,6 +13,7 @@ import midtransRouter from './routes/midtrans.js'
 import eventRatesRouter from './routes/eventRates.js'
 import adminEventsRouter from './routes/adminEvents.js'
 import adminTemplatesRouter from './routes/adminTemplates.js'
+import duetRouter from './routes/duet.js'
 import {
   apiLimiter,
   loginLimiter,
@@ -20,6 +21,7 @@ import {
   refreshLimiter,
   paymentLimiter,
   eventSubmitLimiter,
+  duetLimiter,
 } from './middleware/rateLimit.js'
 
 const app = express()
@@ -62,6 +64,7 @@ app.use('/api/auth/register', registerLimiter)
 app.use('/api/auth/refresh', refreshLimiter)
 app.use('/api/transactions', paymentLimiter)
 app.use('/api/custom-events', eventSubmitLimiter)
+app.use('/api/duet', duetLimiter)
 
 app.use('/api/templates', templatesRouter)
 app.use('/api/auth', authRouter)
@@ -69,6 +72,7 @@ app.use('/api/admin/custom-events', adminEventsRouter)
 app.use('/api/admin/templates', adminTemplatesRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/custom-events', customEventsRouter)
+app.use('/api/duet', duetRouter)
 app.use('/api/event-rates', eventRatesRouter)
 app.use('/api/plans', plansRouter)
 app.use('/api/transactions', transactionsRouter)
