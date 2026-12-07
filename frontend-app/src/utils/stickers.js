@@ -287,6 +287,84 @@ const STICKERS = {
       ctx.stroke()
     },
   },
+
+  crown: {
+    path(ctx, r) {
+      ctx.moveTo(-r * 0.85, r * 0.58)
+      ctx.lineTo(-r * 0.95, -r * 0.32)
+      ctx.lineTo(-r * 0.42, r * 0.08)
+      ctx.lineTo(0, -r * 0.68)
+      ctx.lineTo(r * 0.42, r * 0.08)
+      ctx.lineTo(r * 0.95, -r * 0.32)
+      ctx.lineTo(r * 0.85, r * 0.58)
+      ctx.closePath()
+      circle(ctx, -r * 0.95, -r * 0.42, r * 0.14)
+      circle(ctx, 0, -r * 0.78, r * 0.16)
+      circle(ctx, r * 0.95, -r * 0.42, r * 0.14)
+    },
+    details(ctx, r, color, dark) {
+      ctx.fillStyle = dark
+      ctx.beginPath()
+      ctx.rect(-r * 0.78, r * 0.36, r * 1.56, r * 0.2)
+      ctx.fill()
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath()
+      circle(ctx, 0, r * 0.12, r * 0.12)
+      circle(ctx, -r * 0.46, r * 0.22, r * 0.09)
+      circle(ctx, r * 0.46, r * 0.22, r * 0.09)
+      ctx.fill()
+    },
+  },
+
+  glasses: {
+    path(ctx, r) {
+      circle(ctx, -r * 0.5, r * 0.05, r * 0.42)
+      circle(ctx, r * 0.5, r * 0.05, r * 0.42)
+      ctx.moveTo(-r * 0.12, -r * 0.02)
+      ctx.quadraticCurveTo(0, -r * 0.18, r * 0.12, -r * 0.02)
+      ctx.lineTo(r * 0.12, r * 0.08)
+      ctx.quadraticCurveTo(0, -r * 0.06, -r * 0.12, r * 0.08)
+      ctx.closePath()
+      ctx.rect(-r * 0.98, -r * 0.08, r * 0.14, r * 0.14)
+      ctx.rect(r * 0.84, -r * 0.08, r * 0.14, r * 0.14)
+    },
+    details(ctx, r, color, dark) {
+      ctx.fillStyle = dark
+      ctx.beginPath()
+      circle(ctx, -r * 0.5, r * 0.05, r * 0.28)
+      circle(ctx, r * 0.5, r * 0.05, r * 0.28)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)'
+      ctx.lineWidth = Math.max(1.2, r * 0.08)
+      ctx.beginPath()
+      ctx.moveTo(-r * 0.65, -r * 0.06)
+      ctx.lineTo(-r * 0.42, -r * 0.2)
+      ctx.moveTo(r * 0.35, -r * 0.06)
+      ctx.lineTo(r * 0.58, -r * 0.2)
+      ctx.stroke()
+    },
+  },
+
+  twinkle: {
+    path(ctx, r) {
+      const drawStar4 = (cx, cy, s) => {
+        ctx.moveTo(cx, cy - s)
+        ctx.quadraticCurveTo(cx + s * 0.14, cy - s * 0.14, cx + s, cy)
+        ctx.quadraticCurveTo(cx + s * 0.14, cy + s * 0.14, cx, cy + s)
+        ctx.quadraticCurveTo(cx - s * 0.14, cy + s * 0.14, cx - s, cy)
+        ctx.quadraticCurveTo(cx - s * 0.14, cy - s * 0.14, cx, cy - s)
+      }
+      drawStar4(-r * 0.18, -r * 0.1, r * 0.72)
+      drawStar4(r * 0.56, -r * 0.52, r * 0.34)
+      drawStar4(r * 0.45, r * 0.52, r * 0.42)
+    },
+    details(ctx, r) {
+      ctx.fillStyle = 'rgba(255,255,255,0.65)'
+      ctx.beginPath()
+      circle(ctx, -r * 0.18, -r * 0.1, r * 0.12)
+      ctx.fill()
+    },
+  },
 }
 
 export const stickerTypes = Object.keys(STICKERS)

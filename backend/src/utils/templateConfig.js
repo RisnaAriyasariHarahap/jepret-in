@@ -1,7 +1,10 @@
 export const STICKER_TYPES = [
   'heart', 'star', 'sparkle', 'bow', 'flower', 'daisy', 'cloud',
   'moon', 'butterfly', 'cherry', 'smiley', 'lightning', 'sun', 'leaf',
+  'crown', 'glasses', 'twinkle',
 ]
+
+const STICKER_LAYERS = ['front', 'back']
 
 const PATTERN_TYPES = ['none', 'dots', 'stripes', 'checker', 'gingham', 'grid', 'stars']
 const BORDER_STYLES = ['none', 'scallop', 'dashed', 'double', 'solid', 'film']
@@ -177,6 +180,46 @@ export function sanitizeTemplateInput(body) {
       color: color.value,
       rotate: rotate.value,
     })
+  }
+
+  // Stiker interaktif (array objek persentase)
+  if (config.stickers !== undefined) {
+    if (!Array.isArray(config.stickers)) return fail('Format stiker tidak valid')
+    if (config.stickers.length > 60) return fail('Stiker maksimal 60')
+
+    cfg.stickers = []
+
+    for (let index = 0; index < config.stickers.length; index += 1) {
+      const item = config.stickers[index] || {}
+      const idResult = readText(item.id ?? `stk-${index + 1}`, 1, 64, 'ID stiker')
+      if (idResult.error) return idResult
+
+      if (!STICKER_TYPES.includes(item.type)) return fail('Jenis stiker tidak valid')
+
+      const x = readNumber(item.x, 0, 100, 'Posisi X stiker')
+      const y = readNumber(item.y, 0, 100, 'Posisi Y stiker')
+      const scale = readNumber(item.scale ?? 1, 0.4, 2.5, 'Ukuran stiker')
+      const rotation = readNumber(item.rotation ?? 0, -180, 180, 'Rotasi stiker')
+      const color = readHex(item.color ?? '#ed829d', 'Warna stiker')
+
+      for (const result of [x, y, scale, rotation, color]) {
+        if (result.error) return result
+      }
+
+      const layer = item.layer ?? 'front'
+      if (!STICKER_LAYERS.includes(layer)) return fail('Layer stiker tidak valid')
+
+      cfg.stickers.push({
+        id: idResult.value,
+        type: item.type,
+        x: Math.round(x.value * 100) / 100,
+        y: Math.round(y.value * 100) / 100,
+        scale: Math.round(scale.value * 100) / 100,
+        rotation: Math.round(rotation.value * 10) / 10,
+        color: color.value,
+        layer,
+      })
+    }
   }
 
   out.config = cfg

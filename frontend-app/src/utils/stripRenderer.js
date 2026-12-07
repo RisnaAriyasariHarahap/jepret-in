@@ -178,6 +178,22 @@ function drawBorder(ctx, border, width, height) {
   ctx.restore()
 }
 
+function drawConfiguredStickers(ctx, stickers, width, height, layer) {
+  if (!Array.isArray(stickers)) return
+
+  stickers.filter((sticker) => (sticker.layer || 'front') === layer).forEach((sticker) => {
+    drawSticker(
+      ctx,
+      sticker.type,
+      (Number(sticker.x) / 100) * width,
+      (Number(sticker.y) / 100) * height,
+      72 * Math.max(0.4, Math.min(2.5, Number(sticker.scale) || 1)),
+      sticker.color,
+      Number(sticker.rotation) || 0
+    )
+  })
+}
+
 function scatterStickers(ctx, scatter, width, height) {
   if (!scatter || !scatter.types?.length) return
 
@@ -279,19 +295,22 @@ function drawPlaceholder(ctx, x, y, w, h, template) {
 }
 
 // images: array Image (foto asli) atau null (untuk thumbnail contoh)
-export function renderStrip({ images = null, template, scale = 1 }) {
+export function drawStripToCanvas(canvas, { images = null, template, scale = 1 }) {
   const config = template.config || {}
   const { width, height, padding, photoWidth, photoHeight } = STRIP
+  const targetWidth = Math.round(width * scale)
+  const targetHeight = Math.round(height * scale)
 
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(width * scale)
-  canvas.height = Math.round(height * scale)
+  if (canvas.width !== targetWidth) canvas.width = targetWidth
+  if (canvas.height !== targetHeight) canvas.height = targetHeight
 
   const ctx = canvas.getContext('2d')
 
   if (!ctx) throw new Error('Tidak dapat membuat photostrip.')
 
-  ctx.scale(scale, scale)
+  ctx.save()
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  ctx.clearRect(0, 0, width, height)
 
   const textColor = config.textColor || '#49353d'
   const frame = config.photoFrame || {}
@@ -300,6 +319,7 @@ export function renderStrip({ images = null, template, scale = 1 }) {
   ctx.fillStyle = template.background
   ctx.fillRect(0, 0, width, height)
   drawPattern(ctx, config.pattern, width, height)
+  drawConfiguredStickers(ctx, config.stickers, width, height, 'back')
   drawBorder(ctx, config.border, width, height)
 
   // Header
@@ -373,13 +393,6 @@ export function renderStrip({ images = null, template, scale = 1 }) {
     }
   }
 
-  // Stiker acak di area kosong, lalu stiker di sudut foto (paling atas)
-  scatterStickers(ctx, config.scatter, width, height)
-
-  for (let index = 0; index < STRIP.count; index += 1) {
-    photoCornerStickers(ctx, config.photoCorners, index)
-  }
-
   // Footer
   ctx.textAlign = 'center'
   ctx.fillStyle = textColor
@@ -400,7 +413,24 @@ export function renderStrip({ images = null, template, scale = 1 }) {
     height - padding - 24
   )
 
+  // Stiker layer 'front' digambar setelah bingkai & teks; fallback menjaga template lama tetap tampil.
+  if (Array.isArray(config.stickers)) {
+    drawConfiguredStickers(ctx, config.stickers, width, height, 'front')
+  } else {
+    scatterStickers(ctx, config.scatter, width, height)
+    for (let index = 0; index < STRIP.count; index += 1) {
+      photoCornerStickers(ctx, config.photoCorners, index)
+    }
+  }
+
+  ctx.restore()
+
   return canvas
+}
+
+export function renderStrip({ images = null, template, scale = 1 }) {
+  const canvas = document.createElement('canvas')
+  return drawStripToCanvas(canvas, { images, template, scale })
 }
 
 export async function buildConfiguredPhotostrip(photos, template) {
