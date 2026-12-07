@@ -1,18 +1,92 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../context/AuthContext.jsx'
+import './Navbar.css'
+
+const FEATURE_LINKS = [
+  { href: '/#templates', title: 'Templates', desc: 'Pilih frame photostrip favoritmu' },
+  { href: '/form-custom-event', title: 'Custom Event', desc: 'Photobooth khusus untuk acaramu' },
+  { href: '/duet', title: 'Duet · LDR Photo Room', desc: 'Foto bareng walau berjauhan' },
+]
+
+const ACCOUNT_LINKS = [
+  { href: '/event-saya', title: 'Event Saya', desc: 'Pantau permintaan custom event' },
+  { href: '/riwayat-transaksi', title: 'Riwayat Transaksi', desc: 'Pembayaran Premium dan event' },
+]
+
+// Tombol grup + isi menu yang terbuka saat diklik
+function NavGroup({ id, label, links, openId, onToggle }) {
+  const open = openId === id
+  const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  const isCurrent = links.some((link) => link.href === path)
+
+  return (
+    <div className={`nav-group ${open ? 'is-open' : ''} ${isCurrent ? 'is-current' : ''}`}>
+      <button
+        type="button"
+        className="nav-group-toggle"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={(event) => {
+          event.stopPropagation()
+          onToggle(id)
+        }}
+      >
+        {label}
+        <span className="nav-group-caret" aria-hidden="true">▾</span>
+      </button>
+
+      <div className="nav-group-menu">
+        {links.map((link) => (
+          <a key={link.href} href={link.href}>
+            <strong>{link.title}</strong>
+            <small>{link.desc}</small>
+          </a>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export default function Navbar() {
   const { profile, isLoggedIn, openAuth, logout } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [openGroup, setOpenGroup] = useState(null)
+  const navRef = useRef(null)
 
   const isAdmin = profile?.role === 'admin'
 
-  function closeMenu() {
+  function closeAll() {
     setMenuOpen(false)
+    setOpenGroup(null)
   }
 
+  function toggleGroup(id) {
+    setOpenGroup((current) => (current === id ? null : id))
+  }
+
+  // Tutup dropdown saat klik di luar navbar atau menekan Escape
+  useEffect(() => {
+    if (!openGroup) return undefined
+
+    function handlePointer(event) {
+      if (!navRef.current?.contains(event.target)) setOpenGroup(null)
+    }
+
+    function handleKey(event) {
+      if (event.key === 'Escape') setOpenGroup(null)
+    }
+
+    document.addEventListener('pointerdown', handlePointer)
+    document.addEventListener('keydown', handleKey)
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointer)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [openGroup])
+
   return (
-    <nav className={`navbar ${menuOpen ? 'is-open' : ''}`}>
+    <nav ref={navRef} className={`navbar ${menuOpen ? 'is-open' : ''}`}>
       <a className="brand" href="/">
         <span className="brand-icon">
           <span className="admin-brand-camera">
@@ -32,15 +106,19 @@ export default function Navbar() {
         {menuOpen ? '✕' : '☰'}
       </button>
 
-      <div className="nav-links" onClick={closeMenu}>
+      <div className="nav-links" onClick={closeAll}>
         <a href="/#home">Home</a>
         <a href="/#cara-kerja">Cara Kerja</a>
-        <a href="/#templates">Templates</a>
-        <a href="/form-custom-event">Custom Event</a>
-        {isAdmin && <a href="/admin">Dashboard Admin</a>}
-        {isLoggedIn && !isAdmin && <a href="/event-saya">Event Saya</a>}
-        {isLoggedIn && !isAdmin && <a href="/riwayat-transaksi">Riwayat</a>}
+
+        <NavGroup id="fitur" label="Fitur" links={FEATURE_LINKS} openId={openGroup} onToggle={toggleGroup} />
+
         <a href="/#pricing">Pricing</a>
+
+        {isAdmin && <a href="/admin">Dashboard Admin</a>}
+
+        {isLoggedIn && !isAdmin && (
+          <NavGroup id="akun" label="Akun" links={ACCOUNT_LINKS} openId={openGroup} onToggle={toggleGroup} />
+        )}
       </div>
 
       <div className="nav-actions">
@@ -49,7 +127,7 @@ export default function Navbar() {
             type="button"
             className="nav-button"
             onClick={() => {
-              closeMenu()
+              closeAll()
               logout()
             }}
           >
@@ -61,7 +139,7 @@ export default function Navbar() {
               type="button"
               className="nav-auth-button"
               onClick={() => {
-                closeMenu()
+                closeAll()
                 openAuth('login')
               }}
             >
@@ -72,7 +150,7 @@ export default function Navbar() {
               type="button"
               className="nav-button"
               onClick={() => {
-                closeMenu()
+                closeAll()
                 openAuth('register')
               }}
             >
