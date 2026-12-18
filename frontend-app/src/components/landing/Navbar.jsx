@@ -9,8 +9,10 @@ const FEATURE_LINKS = [
 ]
 
 const ACCOUNT_LINKS = [
+  { href: '/profil', title: 'Profil Saya', desc: 'Atur foto, nama, dan status akun' },
   { href: '/event-saya', title: 'Event Saya', desc: 'Pantau permintaan custom event' },
   { href: '/riwayat-transaksi', title: 'Riwayat Transaksi', desc: 'Pembayaran Premium dan event' },
+  { href: '/kebijakan-privasi', title: 'Kebijakan Privasi', desc: 'Privasi & ketentuan pengguna' },
 ]
 
 // Tombol grup + isi menu yang terbuka saat diklik

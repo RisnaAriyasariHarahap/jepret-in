@@ -1,0 +1,372 @@
+/* =====================================================================
+   Preset Tema Website Jepret.in (src/themes.css)
+   Di-import paling akhir di src/main.jsx untuk menerapkan CSS variables
+   melalui atribut [data-theme="..."] pada document.documentElement.
+   ===================================================================== */
+
+:root,
+[data-theme="rose"] {
+  --theme-bg: #fff9fb;
+  --theme-surface: #ffffff;
+  --theme-accent: #e8799b;
+  --theme-accent-dark: #d25c81;
+  --theme-accent-soft: #ffeef4;
+  --theme-text: #49313c;
+  --theme-muted: #8c727e;
+  --theme-border: #f3dfe7;
+
+  /* Mapping ke variabel bawaan App.css */
+  --pink: var(--theme-accent);
+  --pink-dark: var(--theme-accent-dark);
+  --pink-light: var(--theme-accent-soft);
+  --pink-pale: var(--theme-bg);
+  --rose: var(--theme-border);
+  --ink: var(--theme-text);
+  --muted: var(--theme-muted);
+}
+
+[data-theme="matcha"] {
+  --theme-bg: #f6faf7;
+  --theme-surface: #ffffff;
+  --theme-accent: #6fa37f;
+  --theme-accent-dark: #548664;
+  --theme-accent-soft: #e6f2ea;
+  --theme-text: #2d3e32;
+  --theme-muted: #667c6d;
+  --theme-border: #dbe8df;
+
+  --pink: var(--theme-accent);
+  --pink-dark: var(--theme-accent-dark);
+  --pink-light: var(--theme-accent-soft);
+  --pink-pale: var(--theme-bg);
+  --rose: var(--theme-border);
+  --ink: var(--theme-text);
+  --muted: var(--theme-muted);
+}
+
+[data-theme="lavender"] {
+  --theme-bg: #f8f6fc;
+  --theme-surface: #ffffff;
+  --theme-accent: #9b82d6;
+  --theme-accent-dark: #7d62be;
+  --theme-accent-soft: #efeaf9;
+  --theme-text: #362d4a;
+  --theme-muted: #756a8d;
+  --theme-border: #e5dff2;
+
+  --pink: var(--theme-accent);
+  --pink-dark: var(--theme-accent-dark);
+  --pink-light: var(--theme-accent-soft);
+  --pink-pale: var(--theme-bg);
+  --rose: var(--theme-border);
+  --ink: var(--theme-text);
+  --muted: var(--theme-muted);
+}
+
+[data-theme="peach"] {
+  --theme-bg: #fffaf5;
+  --theme-surface: #ffffff;
+  --theme-accent: #f29f73;
+  --theme-accent-dark: #d97e4f;
+  --theme-accent-soft: #fff0e4;
+  --theme-text: #4a3529;
+  --theme-muted: #8a6f60;
+  --theme-border: #f5e2d5;
+
+  --pink: var(--theme-accent);
+  --pink-dark: var(--theme-accent-dark);
+  --pink-light: var(--theme-accent-soft);
+  --pink-pale: var(--theme-bg);
+  --rose: var(--theme-border);
+  --ink: var(--theme-text);
+  --muted: var(--theme-muted);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --theme-bg: #1a1619;
+  --theme-surface: #241e22;
+  --theme-accent: #e8799b;
+  --theme-accent-dark: #f294b1;
+  --theme-accent-soft: #31252c;
+  --theme-text: #f8eff3;
+  --theme-muted: #bfa9b3;
+  --theme-border: #382e35;
+
+  --pink: var(--theme-accent);
+  --pink-dark: var(--theme-accent-dark);
+  --pink-light: var(--theme-accent-soft);
+  --pink-pale: var(--theme-bg);
+  --rose: var(--theme-border);
+  --ink: var(--theme-text);
+  --muted: var(--theme-muted);
+}
+
+/* =====================================================================
+   Penyesuaian global permukaan, teks, aksen, dan border dari App.css
+   ===================================================================== */
+
+html,
+body,
+#root,
+.website {
+  background-color: var(--theme-bg);
+  color: var(--theme-text);
+}
+
+/* Navbar & Dropdown */
+.navbar {
+  background: color-mix(in srgb, var(--theme-bg) 90%, transparent);
+  border-bottom-color: var(--theme-border);
+}
+
+.navbar .nav-links a,
+.navbar .nav-group-toggle {
+  color: var(--theme-muted);
+}
+
+.navbar .nav-links a:hover,
+.navbar .nav-group-toggle:hover,
+.navbar .nav-group-toggle:focus-visible,
+.navbar .nav-group.is-open .nav-group-toggle,
+.navbar .nav-group.is-current .nav-group-toggle {
+  color: var(--theme-accent-dark);
+  background: var(--theme-accent-soft);
+}
+
+.navbar .nav-group-menu {
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+}
+
+.navbar .nav-links .nav-group-menu a strong {
+  color: var(--theme-text);
+}
+
+.navbar .nav-links .nav-group-menu a small {
+  color: var(--theme-muted);
+}
+
+.navbar .nav-links .nav-group-menu a:hover {
+  background: var(--theme-accent-soft);
+}
+
+.navbar .nav-links .nav-group-menu a:hover strong {
+  color: var(--theme-accent-dark);
+}
+
+.navbar .nav-auth-button {
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+.navbar .brand .brand-icon {
+  background: var(--theme-accent-soft);
+}
+
+/* Hero & Landing Sections */
+.hero {
+  background:
+    radial-gradient(ellipse at 75% 43%, var(--theme-accent-soft) 0%, transparent 40%),
+    linear-gradient(135deg, var(--theme-bg) 0%, var(--theme-accent-soft) 100%);
+}
+
+.hero h1,
+.section-heading h2,
+.template-heading h2,
+.custom-content h2,
+.my-events h2,
+.camera-title h2,
+.step-card h3,
+.template-info h3,
+.pricing-card h3 {
+  color: var(--theme-text);
+}
+
+.eyebrow,
+.section-label,
+.price,
+.pricing-card .price {
+  color: var(--theme-accent-dark);
+}
+
+.hero h1 span,
+.section-heading h2 span,
+.template-heading h2 span,
+.custom-content h2 span,
+.camera-title h2 span,
+.my-events h2 span {
+  color: var(--theme-accent);
+}
+
+.hero-glow {
+  border-color: var(--theme-border);
+  background: radial-gradient(circle, var(--theme-accent-soft) 0%, transparent 71%);
+}
+
+.info-section,
+.pricing-section,
+.footer {
+  background: var(--theme-surface);
+}
+
+.templates-section {
+  background:
+    radial-gradient(ellipse at 50% 0%, var(--theme-accent-soft) 0%, transparent 48%),
+    var(--theme-bg);
+}
+
+.custom-section {
+  background: var(--theme-bg);
+}
+
+.footer {
+  border-top-color: var(--theme-border);
+}
+
+/* Kartu & Permukaan */
+.step-card,
+.template-card,
+.template-cta,
+.pricing-card,
+.my-event-card,
+.camera-panel,
+.profile-card,
+.privacy-card,
+.duet-card,
+.profile-modal,
+.duet-modal {
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+.template-categories button,
+.category-chip,
+.filter-chip {
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+.template-categories button:hover,
+.category-chip:hover {
+  background: var(--theme-accent-soft);
+  border-color: var(--theme-accent);
+}
+
+.template-categories button.active,
+.category-chip.active,
+.filter-chip.active {
+  background: var(--theme-accent);
+  border-color: var(--theme-accent);
+  color: #ffffff;
+}
+
+.template-select {
+  border-color: var(--theme-border);
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent-dark);
+}
+
+.template-card.selected {
+  border-color: var(--theme-accent);
+}
+
+/* Tombol & Input */
+.primary-button,
+.nav-button {
+  background: var(--theme-accent);
+  color: #ffffff;
+}
+
+.primary-button:hover,
+.nav-button:hover {
+  background: var(--theme-accent-dark);
+}
+
+.secondary-button {
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+.secondary-button:hover {
+  border-color: var(--theme-accent);
+  background: var(--theme-accent-soft);
+}
+
+.event-request-form input,
+.event-request-form select,
+.event-request-form textarea {
+  background: var(--theme-bg);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+/* Penyesuaian khusus Mode Gelap (Midnight Dark) */
+[data-theme="dark"] .hero-photo,
+[data-theme="dark"] .floating-note,
+[data-theme="dark"] .camera-close,
+[data-theme="dark"] .profile-modal-close {
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+[data-theme="dark"] .profile-card h2,
+[data-theme="dark"] .profile-header h1,
+[data-theme="dark"] .profile-plan-info strong,
+[data-theme="dark"] .profile-shortcut-card strong,
+[data-theme="dark"] .profile-modal h3,
+[data-theme="dark"] .profile-label,
+[data-theme="dark"] .privacy-section h2,
+[data-theme="dark"] .privacy-list strong {
+  color: var(--theme-text);
+}
+
+[data-theme="dark"] .privacy-section p,
+[data-theme="dark"] .privacy-list {
+  color: var(--theme-muted);
+}
+
+[data-theme="dark"] .profile-plan-box,
+[data-theme="dark"] .profile-shortcut-card,
+[data-theme="dark"] .profile-input,
+[data-theme="dark"] .profile-textarea,
+[data-theme="dark"] .profile-input-readonly,
+[data-theme="dark"] .profile-shortcut-icon,
+[data-theme="dark"] .privacy-intro,
+[data-theme="dark"] .privacy-back-btn {
+  background: var(--theme-bg);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+[data-theme="dark"] .profile-danger-card {
+  background: linear-gradient(180deg, var(--theme-surface) 0%, #2a1d23 100%);
+  border-color: #633341;
+}
+
+[data-theme="dark"] .profile-danger-card h2 {
+  color: #f48ca3;
+}
+
+[data-theme="dark"] .profile-btn-ghost,
+[data-theme="dark"] .profile-btn-danger-outline {
+  background: var(--theme-bg);
+}
+
+[data-theme="dark"] .template-art {
+  background: var(--theme-accent-soft);
+}
+
+[data-theme="dark"] .camera-view {
+  border-color: var(--theme-border);
+  background: var(--theme-bg);
+}
+
+[data-theme="dark"] .photostrip-preview {
+  background: var(--theme-surface);
+}

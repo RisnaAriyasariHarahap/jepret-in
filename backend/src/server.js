@@ -14,6 +14,7 @@ import eventRatesRouter from './routes/eventRates.js'
 import adminEventsRouter from './routes/adminEvents.js'
 import adminTemplatesRouter from './routes/adminTemplates.js'
 import duetRouter from './routes/duet.js'
+import profileRouter from './routes/profile.js'
 import {
   apiLimiter,
   loginLimiter,
@@ -73,6 +74,7 @@ app.use('/api/admin/templates', adminTemplatesRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/custom-events', customEventsRouter)
 app.use('/api/duet', duetRouter)
+app.use('/api/profile', profileRouter)
 app.use('/api/event-rates', eventRatesRouter)
 app.use('/api/plans', plansRouter)
 app.use('/api/transactions', transactionsRouter)

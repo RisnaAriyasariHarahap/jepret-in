@@ -285,4 +285,198 @@ router.get('/customers', async (req, res) => {
   })
 })
 
+// ---------- Permintaan penghapusan akun ----------
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const DELETION_STATUSES = ['pending', 'approved', 'rejected']
+
+router.get('/deletion-requests', async (req, res) => {
+  const status = DELETION_STATUSES.includes(req.query.status) ? req.query.status : ''
+
+  let listQuery = supabase
+    .from('account_deletion_requests')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(100)
+
+  if (status) {
+    listQuery = listQuery.eq('status', status)
+  }
+
+  const [{ data: rows, error: listError }, pendingCount] = await Promise.all([
+    listQuery,
+    countRows(
+      supabase
+        .from('account_deletion_requests')
+        .select('id', head)
+        .eq('status', 'pending')
+    ),
+  ])
+
+  if (listError) {
+    if (listError.code === '42P01') {
+      return res.json({ data: [], pendingCount: 0 })
+    }
+
+    throw listError
+  }
+
+  const userIds = [...new Set((rows || []).map((row) => row.user_id).filter(Boolean))]
+  const profilesResult = userIds.length
+    ? await supabase.from('profiles').select('id, full_name, email').in('id', userIds)
+    : { data: [], error: null }
+
+  if (profilesResult.error) throw profilesResult.error
+
+  const profileMap = new Map((profilesResult.data || []).map((p) => [p.id, p]))
+
+  const data = (rows || []).map((row) => {
+    const userProfile = row.user_id ? profileMap.get(row.user_id) : null
+
+    return {
+      id: row.id,
+      userId: row.user_id,
+      fullName: userProfile?.full_name ?? row.user_name ?? '-',
+      email: userProfile?.email ?? row.user_email ?? '-',
+      reason: row.reason || '',
+      adminNote: row.admin_note ?? null,
+      status: row.status,
+      createdAt: row.created_at,
+      processedAt: row.processed_at ?? null,
+      userNotified: Boolean(row.user_notified),
+    }
+  })
+
+  return res.json({ data, pendingCount })
+})
+
+router.post('/deletion-requests/:id/reject', async (req, res) => {
+  const { id } = req.params
+
+  if (!UUID_PATTERN.test(id)) {
+    return res.status(400).json({ message: 'ID permintaan tidak valid' })
+  }
+
+  const rawNote = String(req.body?.adminNote ?? req.body?.admin_note ?? '')
+    .trim()
+    .slice(0, 500)
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('account_deletion_requests')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (fetchError) throw fetchError
+  if (!existing) return res.status(404).json({ message: 'Permintaan tidak ditemukan' })
+  if (existing.status !== 'pending') {
+    return res.status(409).json({ message: 'Permintaan ini sudah diproses sebelumnya' })
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from('account_deletion_requests')
+    .update({
+      status: 'rejected',
+      processed_at: new Date().toISOString(),
+      admin_note: rawNote || null,
+      user_notified: false,
+    })
+    .eq('id', id)
+    .select('*')
+    .single()
+
+  if (updateError) throw updateError
+
+  return res.json({
+    data: updated,
+    message: 'Permintaan penghapusan akun telah ditolak.',
+  })
+})
+
+router.post('/deletion-requests/:id/approve', async (req, res) => {
+  const { id } = req.params
+
+  if (!UUID_PATTERN.test(id)) {
+    return res.status(400).json({ message: 'ID permintaan tidak valid' })
+  }
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('account_deletion_requests')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (fetchError) throw fetchError
+  if (!existing) return res.status(404).json({ message: 'Permintaan tidak ditemukan' })
+  if (existing.status !== 'pending') {
+    return res.status(409).json({ message: 'Permintaan ini sudah diproses sebelumnya' })
+  }
+
+  const targetUserId = existing.user_id
+
+  if (targetUserId) {
+    if (targetUserId === req.user.id) {
+      return res.status(400).json({ message: 'Tidak dapat menghapus akun admin yang sedang digunakan' })
+    }
+
+    const { data: targetProfile } = await supabase
+      .from('profiles')
+      .select('id, role, email, full_name')
+      .eq('id', targetUserId)
+      .maybeSingle()
+
+    if (targetProfile?.role === 'admin') {
+      return res.status(400).json({ message: 'Akun dengan peran admin tidak dapat dihapus dari sini' })
+    }
+  }
+
+  const processedAt = new Date().toISOString()
+
+  const { data: updated, error: updateError } = await supabase
+    .from('account_deletion_requests')
+    .update({ status: 'approved', processed_at: processedAt })
+    .eq('id', id)
+    .select('*')
+    .single()
+
+  if (updateError) throw updateError
+
+  let accountAction = 'already_removed'
+
+  if (targetUserId) {
+    const { error: deleteError } = await supabase.auth.admin.deleteUser(targetUserId)
+
+    if (!deleteError) {
+      accountAction = 'deleted'
+    } else {
+      // Fallback jika hard delete tertahan FK riwayat transaksi: nonaktifkan akun & hapus sesi
+      const { error: banError } = await supabase.auth.admin.updateUserById(targetUserId, {
+        ban_duration: '876000h',
+      })
+
+      if (banError) {
+        await supabase
+          .from('account_deletion_requests')
+          .update({ status: 'pending', processed_at: null })
+          .eq('id', id)
+
+        return res.status(500).json({
+          message: `Gagal menghapus atau menonaktifkan akun: ${deleteError.message}`,
+        })
+      }
+
+      accountAction = 'disabled'
+    }
+  }
+
+  return res.json({
+    data: updated,
+    accountAction,
+    message:
+      accountAction === 'disabled'
+        ? 'Permintaan disetujui. Akun pengguna telah dinonaktifkan (riwayat transaksi dipertahankan).'
+        : 'Permintaan disetujui dan akun pengguna telah dihapus.',
+  })
+})
+
 export default router

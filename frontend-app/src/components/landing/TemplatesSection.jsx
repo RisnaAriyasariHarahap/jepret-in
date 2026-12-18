@@ -1,5 +1,22 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { getSession } from '../../api.js'
+import { useAuth } from '../../context/AuthContext.jsx'
 import TemplatePreview from './TemplatePreview.jsx'
+
+async function getAuthedSupabase() {
+  const url = import.meta.env.VITE_SUPABASE_URL
+  const key = import.meta.env.VITE_SUPABASE_ANON_KEY
+  const accessToken = getSession()?.accessToken
+
+  if (!url || !key || !accessToken) return null
+
+  const { createClient } = await import('@supabase/supabase-js')
+
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+  })
+}
 
 export default function TemplatesSection({
   templates,
@@ -8,24 +25,151 @@ export default function TemplatesSection({
   activeTemplate,
   onStart,
 }) {
+  const { profile, isLoggedIn, openAuth } = useAuth()
   const [selectedCategory, setSelectedCategory] = useState('Semua')
+  const [favoriteIdsByUser, setFavoriteIdsByUser] = useState({})
+  const [togglingId, setTogglingId] = useState('')
+  const [favError, setFavError] = useState('')
+  const favoriteIds = profile?.id ? favoriteIdsByUser[profile.id] || new Set() : new Set()
 
-  const categories = ['Semua', ...new Set(templates.map((template) => template.category))]
+  // Muat daftar template favorit user dari Supabase saat login
+  useEffect(() => {
+    if (!isLoggedIn || !profile?.id) return undefined
+
+    let cancelled = false
+
+    async function loadFavorites() {
+      try {
+        const client = await getAuthedSupabase()
+        if (!client) {
+          throw new Error('Konfigurasi Supabase frontend belum lengkap.')
+        }
+
+        const { data, error } = await client
+          .from('template_favorites')
+          .select('template_id')
+          .eq('user_id', profile.id)
+
+        if (error) throw error
+
+        if (!cancelled && Array.isArray(data)) {
+          setFavoriteIdsByUser((current) => ({
+            ...current,
+            [profile.id]: new Set(data.map((row) => String(row.template_id))),
+          }))
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setFavError(error.message || 'Gagal memuat template favorit.')
+        }
+      }
+    }
+
+    loadFavorites()
+
+    return () => {
+      cancelled = true
+    }
+  }, [isLoggedIn, profile?.id])
+
+  const effectiveFavorites = isLoggedIn ? favoriteIds : new Set()
+
+  const categories = [
+    'Semua',
+    'Favorit',
+    ...new Set(templates.map((template) => template.category)),
+  ]
 
   const visibleTemplates = templates
     .map((template, index) => ({ ...template, index }))
-    .filter(
-      (template) =>
-        selectedCategory === 'Semua' ||
-        template.category === selectedCategory
-    )
+    .filter((template) => {
+      const key = String(template.id || template.className)
+
+      if (selectedCategory === 'Semua') return true
+      if (selectedCategory === 'Favorit') return effectiveFavorites.has(key)
+
+      return template.category === selectedCategory
+    })
+
+  function handleCategorySelect(category) {
+    if (category === 'Favorit' && !isLoggedIn) {
+      openAuth('login')
+      return
+    }
+
+    setSelectedCategory(category)
+  }
+
+  async function handleToggleFavorite(event, template) {
+    event.stopPropagation()
+    setFavError('')
+
+    if (!isLoggedIn || !profile?.id) {
+      openAuth('login')
+      return
+    }
+
+    const templateKey = String(template.id || template.className)
+
+    if (!template.id) {
+      setFavError('Template bawaan belum tersinkron ke database untuk disimpan ke favorit.')
+      return
+    }
+
+    const alreadyFavorite = favoriteIds.has(templateKey)
+
+    // Pembaruan optimistis di UI
+    setFavoriteIdsByUser((current) => {
+      const next = new Set(current[profile.id] || [])
+      if (alreadyFavorite) next.delete(templateKey)
+      else next.add(templateKey)
+      return { ...current, [profile.id]: next }
+    })
+    setTogglingId(templateKey)
+
+    try {
+      const client = await getAuthedSupabase()
+      if (!client) {
+        throw new Error('Konfigurasi Supabase frontend belum lengkap.')
+      }
+
+      if (alreadyFavorite) {
+        const { error } = await client
+          .from('template_favorites')
+          .delete()
+          .eq('user_id', profile.id)
+          .eq('template_id', template.id)
+
+        if (error) throw error
+      } else {
+        const { error } = await client
+          .from('template_favorites')
+          .insert({ user_id: profile.id, template_id: template.id })
+
+        if (error && error.code !== '23505') throw error
+      }
+    } catch (err) {
+      // Kembalikan state jika gagal
+      setFavoriteIdsByUser((current) => {
+        const next = new Set(current[profile.id] || [])
+        if (alreadyFavorite) next.add(templateKey)
+        else next.delete(templateKey)
+        return { ...current, [profile.id]: next }
+      })
+      setFavError(err.message || 'Gagal memperbarui template favorit.')
+    } finally {
+      setTogglingId('')
+    }
+  }
 
   return (
     <section className="templates-section" id="templates">
       <div className="template-heading">
         <div>
           <span className="section-label">FIND YOUR FAVORITE</span>
-          <h2>Jelajahi <span>Template</span></h2>
+          <h2>
+            Jelajahi <span>Template</span>
+          </h2>
           <p>Pilih template favoritmu dan mulai abadikan momenmu!</p>
         </div>
 
@@ -37,65 +181,109 @@ export default function TemplatesSection({
           <button
             key={category}
             type="button"
-            className={`category-chip ${
-              selectedCategory === category ? 'active' : ''
-            }`}
-            onClick={() => setSelectedCategory(category)}
+            className={`category-chip ${selectedCategory === category ? 'active' : ''}`}
+            onClick={() => handleCategorySelect(category)}
           >
-            {category}
+            {category === 'Favorit' ? `♥ Favorit (${effectiveFavorites.size})` : category}
           </button>
         ))}
       </div>
 
-      <div className="template-grid">
-        {visibleTemplates.map((template) => (
-          <button
-            type="button"
-            key={template.className}
-            className={`template-card ${template.className} ${
-              selectedIndex === template.index ? 'selected' : ''
-            }`}
-            onClick={() => onSelect(template.index)}
-          >
-            <div
-              className="template-art"
-              style={template.config ? { background: template.background } : undefined}
-            >
-              <span className="template-tag">{template.tag}</span>
+      {favError && (
+        <p className="tpl-ext-fav-error" role="alert">
+          {favError}
+        </p>
+      )}
 
-              {template.isPremium && (
-                <span className="template-premium-badge">
-                  {template.locked ? '🔒' : '👑'} PREMIUM
-                </span>
-              )}
+      {visibleTemplates.length === 0 ? (
+        <div className="tpl-ext-empty">
+          <p>
+            {selectedCategory === 'Favorit'
+              ? isLoggedIn
+                ? 'Belum ada template favorit. Klik ikon hati ♡ di sudut kanan atas kartu template untuk menyimpannya.'
+                : 'Masuk terlebih dahulu untuk menyimpan dan melihat template favoritmu.'
+              : 'Belum ada template pada kategori ini.'}
+          </p>
+        </div>
+      ) : (
+        <div className="template-grid">
+          {visibleTemplates.map((template) => {
+            const templateKey = String(template.id || template.className)
+            const isFavorited = effectiveFavorites.has(templateKey)
 
-              {template.config ? (
-                <TemplatePreview template={template} />
-              ) : (
-                <div className="mini-strip">
-                  <div>♡</div>
-                  <div>✿</div>
-                  <div>✧</div>
-                  <div className="mini-strip-label">JEPRET.IN</div>
+            return (
+              <div
+                key={template.id || template.className}
+                role="button"
+                tabIndex={0}
+                className={`template-card ${template.className} ${
+                  selectedIndex === template.index ? 'selected' : ''
+                }`}
+                onClick={() => onSelect(template.index)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onSelect(template.index)
+                  }
+                }}
+              >
+                <div
+                  className="template-art"
+                  style={template.config ? { background: template.background } : undefined}
+                >
+                  <span className="template-tag">{template.tag}</span>
+
+                  {template.isPremium && (
+                    <span className="template-premium-badge tpl-ext-premium-shifted">
+                      {template.locked ? '🔒' : '👑'} PREMIUM
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    className={`tpl-ext-fav-btn ${isFavorited ? 'is-favorited' : ''}`}
+                    aria-label={
+                      isFavorited
+                        ? `Hapus ${template.name} dari favorit`
+                        : `Simpan ${template.name} ke favorit`
+                    }
+                    aria-pressed={isFavorited}
+                    disabled={togglingId === templateKey}
+                    onClick={(event) => handleToggleFavorite(event, template)}
+                    title={isFavorited ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                  >
+                    {isFavorited ? '♥' : '♡'}
+                  </button>
+
+                  {template.config ? (
+                    <TemplatePreview template={template} />
+                  ) : (
+                    <div className="mini-strip">
+                      <div>♡</div>
+                      <div>✿</div>
+                      <div>✧</div>
+                      <div className="mini-strip-label">JEPRET.IN</div>
+                    </div>
+                  )}
+
+                  <span className="art-sparkle">✧</span>
                 </div>
-              )}
 
-              <span className="art-sparkle">✧</span>
-            </div>
+                <div className="template-info">
+                  <h3>{template.name}</h3>
+                  <p>{template.description}</p>
 
-            <div className="template-info">
-              <h3>{template.name}</h3>
-              <p>{template.description}</p>
-
-              <span className="template-select">
-                {selectedIndex === template.index
-                  ? '✓ Template dipilih'
-                  : 'Pilih template ♡'}
-              </span>
-            </div>
-          </button>
-        ))}
-      </div>
+                  <span className="template-select">
+                    {selectedIndex === template.index
+                      ? '✓ Template dipilih'
+                      : 'Pilih template ♡'}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       <div className="template-cta">
         <div className="template-cta-copy">
@@ -114,6 +302,95 @@ export default function TemplatesSection({
           {activeTemplate.locked ? '🔒 Buka dengan Premium' : 'Mulai Foto →'}
         </button>
       </div>
+
+      <style>{TEMPLATE_FAVORITE_CSS}</style>
     </section>
   )
 }
+
+const TEMPLATE_FAVORITE_CSS = `
+.template-card {
+  cursor: pointer;
+}
+
+.tpl-ext-fav-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  color: #a96d83;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(73, 53, 61, 0.14);
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.tpl-ext-fav-btn:hover:not(:disabled) {
+  transform: scale(1.08);
+  background: #ffffff;
+  color: #d95f81;
+}
+
+.tpl-ext-fav-btn.is-favorited {
+  background: #fff0f5;
+  border-color: #f3c2d2;
+  color: #d95f81;
+}
+
+.tpl-ext-fav-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.template-art .template-premium-badge.tpl-ext-premium-shifted {
+  right: 52px;
+}
+
+.tpl-ext-fav-error {
+  margin: 0 auto 16px;
+  max-width: 520px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fdecef;
+  border: 1px solid #f5c2cb;
+  color: #a62b44;
+  font-size: 13px;
+  text-align: center;
+}
+
+.tpl-ext-empty {
+  margin: 18px auto 26px;
+  max-width: 520px;
+  padding: 26px 20px;
+  border: 1px dashed #e6c6d2;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.72);
+  text-align: center;
+  color: #8a7480;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+@media (max-width: 768px) {
+  .tpl-ext-fav-btn {
+    top: 8px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+  }
+
+  .template-art .template-premium-badge.tpl-ext-premium-shifted {
+    right: 44px;
+  }
+}
+`

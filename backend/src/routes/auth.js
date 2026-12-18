@@ -15,7 +15,7 @@ function toSession(session) {
   }
 }
 
-async function getProfile(userId) {
+async function getProfile(userId, user = null) {
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
@@ -24,7 +24,7 @@ async function getProfile(userId) {
 
   if (error) throw error
 
-  return toProfile(data)
+  return toProfile(data, user)
 }
 
 router.post('/register', async (req, res) => {
@@ -61,7 +61,7 @@ router.post('/register', async (req, res) => {
     })
   }
 
-  const profile = await getProfile(data.user.id)
+  const profile = await getProfile(data.user.id, data.user)
 
   return res.status(201).json({ session: toSession(data.session), profile })
 })
@@ -87,7 +87,7 @@ router.post('/login', async (req, res) => {
     return res.status(401).json({ message: 'Email atau password salah' })
   }
 
-  const profile = await getProfile(data.user.id)
+  const profile = await getProfile(data.user.id, data.user)
 
   return res.json({ session: toSession(data.session), profile })
 })
@@ -111,7 +111,7 @@ router.post('/refresh', async (req, res) => {
 })
 
 router.get('/me', requireAuth, (req, res) => {
-  res.json({ profile: toProfile(req.profile) })
+  res.json({ profile: toProfile(req.profile, req.user) })
 })
 
 router.post('/logout', requireAuth, async (req, res) => {

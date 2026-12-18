@@ -1,16 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import { buildPhotostrip } from '../utils/photostrip.js'
 import { detectFaces, drawFaceFilter, loadFaceDetector } from '../utils/faceFilters.js'
+import { playCountdownBeep, playShutterSound, unlockAudio } from '../utils/cameraAudio.js'
+
+export const COLOR_FILTERS = [
+  { id: 'normal', name: 'Normal', css: 'none' },
+  { id: 'bw', name: 'B&W', css: 'grayscale(100%)' },
+  {
+    id: 'warm-vintage',
+    name: 'Warm Vintage',
+    css: 'sepia(35%) contrast(1.05) brightness(1.05)',
+  },
+  {
+    id: 'soft-pink',
+    name: 'Soft Pink',
+    css: 'hue-rotate(-10deg) saturate(1.15) brightness(1.05)',
+  },
+  { id: 'sepia', name: 'Sepia', css: 'sepia(80%)' },
+]
 
 export function usePhotobooth(activeTemplate, canUseFilters) {
   const [cameraOpen, setCameraOpen] = useState(false)
   const [cameraLoading, setCameraLoading] = useState(false)
   const [cameraError, setCameraError] = useState('')
   const [photos, setPhotos] = useState([])
+  const [retakeIndex, setRetakeIndex] = useState(null)
   const [countdown, setCountdown] = useState(3)
   const [counting, setCounting] = useState(false)
   const [cameraRetry, setCameraRetry] = useState(0)
   const [finalPhoto, setFinalPhoto] = useState('')
+  const [soundMuted, setSoundMuted] = useState(false)
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -20,14 +39,36 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
   const facesRef = useRef([])
 
   const [filterId, setFilterId] = useState('none')
+  const [colorFilterId, setColorFilterId] = useState('normal')
   const [filterStatus, setFilterStatus] = useState('idle')
   const [faceFound, setFaceFound] = useState(true)
 
   const activeFilter = canUseFilters ? filterId : 'none'
+  const activeColorFilter =
+    COLOR_FILTERS.find((item) => item.id === colorFilterId) || COLOR_FILTERS[0]
+
+  // Simpan nilai terbaru di ref agar countdown tidak ter-reset saat user ganti filter/mute
+  const captureMetaRef = useRef({
+    activeFilter,
+    colorFilterCss: activeColorFilter.css,
+    retakeIndex,
+    soundMuted,
+  })
+
+  useEffect(() => {
+    captureMetaRef.current = {
+      activeFilter,
+      colorFilterCss: activeColorFilter.css,
+      retakeIndex,
+      soundMuted,
+    }
+  }, [activeFilter, activeColorFilter.css, retakeIndex, soundMuted])
+
+  const needsLiveCamera = cameraOpen && (photos.length < 4 || retakeIndex !== null)
 
   // Membuka kamera
   useEffect(() => {
-    if (!cameraOpen || photos.length >= 4) return
+    if (!needsLiveCamera) return
 
     let cancelled = false
     let currentStream = null
@@ -94,9 +135,9 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
         streamRef.current = null
       }
     }
-  }, [cameraOpen, cameraRetry, photos.length])
+  }, [needsLiveCamera, cameraRetry])
 
-    // Memuat detektor wajah saat sebuah filter dipilih
+  // Memuat detektor wajah saat sebuah filter wajah dipilih
   useEffect(() => {
     if (!cameraOpen || activeFilter === 'none' || detectorRef.current) return
 
@@ -129,8 +170,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     }
 
     if (
-      !cameraOpen ||
-      photos.length >= 4 ||
+      !needsLiveCamera ||
       cameraLoading ||
       activeFilter === 'none' ||
       filterStatus !== 'ready'
@@ -201,14 +241,24 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
       stopped = true
       cancelAnimationFrame(frame)
     }
-  }, [cameraOpen, photos.length, cameraLoading, activeFilter, filterStatus])
+  }, [needsLiveCamera, cameraLoading, activeFilter, filterStatus])
 
-
-  // Hitung mundur dan ambil foto
+  // Hitung mundur, bunyi beep/shutter, dan ambil foto
   useEffect(() => {
     if (!counting) return
 
+    const {
+      activeFilter: currentFaceFilter,
+      colorFilterCss,
+      retakeIndex: slotToReplace,
+      soundMuted: muted,
+    } = captureMetaRef.current
+
     if (countdown > 0) {
+      if (!muted) {
+        playCountdownBeep(countdown)
+      }
+
       const timer = setTimeout(() => {
         setCountdown((value) => value - 1)
       }, 1000)
@@ -236,13 +286,18 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
       return
     }
 
+    if (!muted) {
+      playShutterSound()
+    }
+
     context.save()
     context.translate(canvas.width, 0)
     context.scale(-1, 1)
+    context.filter = colorFilterCss || 'none'
     context.drawImage(video, 0, 0, canvas.width, canvas.height)
     context.restore()
 
-    if (activeFilter !== 'none' && detectorRef.current) {
+    if (currentFaceFilter !== 'none' && detectorRef.current) {
       let faces = facesRef.current
 
       try {
@@ -254,31 +309,37 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
       context.save()
       context.translate(canvas.width, 0)
       context.scale(-1, 1)
-      drawFaceFilter(context, activeFilter, faces)
+      drawFaceFilter(context, currentFaceFilter, faces)
       context.restore()
     }
 
     const imageData = canvas.toDataURL('image/jpeg', 0.92)
 
-    setPhotos((current) => [...current, imageData])
+    setPhotos((current) => {
+      if (slotToReplace !== null && slotToReplace >= 0 && slotToReplace < current.length) {
+        const next = [...current]
+        next[slotToReplace] = imageData
+        return next
+      }
+
+      return [...current, imageData]
+    })
+    setRetakeIndex(null)
     setCounting(false)
     setCountdown(3)
   }, [counting, countdown])
 
-  // Menghentikan kamera setelah empat foto
+  // Menghentikan kamera setelah empat foto (dan tidak sedang mode ulang slot)
   useEffect(() => {
-    if (photos.length !== 4 || !streamRef.current) return
+    if (photos.length !== 4 || retakeIndex !== null || !streamRef.current) return
 
     streamRef.current.getTracks().forEach((track) => track.stop())
     streamRef.current = null
-  }, [photos])
+  }, [photos, retakeIndex])
 
   // Menyusun empat foto menjadi photostrip PNG
   useEffect(() => {
-    if (photos.length !== 4) {
-      setFinalPhoto('')
-      return
-    }
+    if (photos.length !== 4 || retakeIndex !== null) return
 
     let cancelled = false
 
@@ -298,7 +359,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     return () => {
       cancelled = true
     }
-  }, [photos, activeTemplate])
+  }, [photos, activeTemplate, retakeIndex])
 
   function stopCamera() {
     if (streamRef.current) {
@@ -309,6 +370,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
 
   function openCamera() {
     setPhotos([])
+    setRetakeIndex(null)
     setFinalPhoto('')
     setCameraError('')
     setCountdown(3)
@@ -321,6 +383,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     stopCamera()
     setCameraOpen(false)
     setPhotos([])
+    setRetakeIndex(null)
     setFinalPhoto('')
     setCounting(false)
     setCameraError('')
@@ -333,9 +396,13 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
       cameraLoading ||
       cameraError ||
       counting ||
-      photos.length >= 4
+      (photos.length >= 4 && retakeIndex === null)
     ) {
       return
+    }
+
+    if (!soundMuted) {
+      unlockAudio()
     }
 
     setCountdown(3)
@@ -345,6 +412,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
   function retakePhoto() {
     stopCamera()
     setPhotos([])
+    setRetakeIndex(null)
     setFinalPhoto('')
     setCameraError('')
     setCountdown(3)
@@ -353,11 +421,40 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     setCameraRetry((value) => value + 1)
   }
 
+  function retakeSlot(slotIndex) {
+    if (counting || slotIndex < 0 || slotIndex >= photos.length) return
+
+    setCameraError('')
+    setCountdown(3)
+    setCounting(false)
+    setFinalPhoto('')
+    setRetakeIndex(slotIndex)
+  }
+
+  function cancelRetakeSlot() {
+    if (counting) return
+
+    setCameraError('')
+    setCountdown(3)
+    setRetakeIndex(null)
+  }
+
+  function toggleSoundMute() {
+    setSoundMuted((muted) => {
+      const next = !muted
+      if (!next) unlockAudio()
+      return next
+    })
+  }
+
+  const effectiveFinalPhoto =
+    photos.length === 4 && retakeIndex === null ? finalPhoto : ''
+
   function downloadPhoto() {
-    if (!finalPhoto) return
+    if (!effectiveFinalPhoto) return
 
     const link = document.createElement('a')
-    link.href = finalPhoto
+    link.href = effectiveFinalPhoto
     link.download = `jepret-in-${activeTemplate.className}-${Date.now()}.png`
     document.body.appendChild(link)
     link.click()
@@ -370,19 +467,27 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     overlayRef,
     filterId,
     setFilterId,
+    colorFilterId,
+    setColorFilterId,
+    activeColorFilter,
     filterStatus,
     faceFound,
     cameraOpen,
     cameraLoading,
     cameraError,
     photos,
+    retakeIndex,
     countdown,
     counting,
-    finalPhoto,
+    finalPhoto: effectiveFinalPhoto,
+    soundMuted,
+    toggleSoundMute,
     openCamera,
     closeCamera,
     takePhoto,
     retakePhoto,
+    retakeSlot,
+    cancelRetakeSlot,
     downloadPhoto,
   }
 }
