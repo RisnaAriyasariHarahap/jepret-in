@@ -4,8 +4,6 @@ import { FILTERS } from '../utils/faceFilters.js'
 import { COLOR_FILTERS } from '../hooks/usePhotobooth.js'
 import { QRCodeCanvas } from 'qrcode.react'
 
-const TOTAL_SLOTS = 4
-
 export default function CameraModal({ camera, activeTemplate, canUseFilters, onNeedPremium }) {
   const [gifLoading, setGifLoading] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
@@ -25,6 +23,7 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
     cameraLoading,
     cameraError,
     photos,
+    totalShots,
     retakeIndex,
     countdown,
     counting,
@@ -39,9 +38,10 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
     downloadPhoto,
   } = camera
 
+  const totalSlots = totalShots || 4
   const isRetakingSlot = retakeIndex !== null
   const showFinalView = Boolean(finalPhoto) && !isRetakingSlot
-  const activeSlotNumber = isRetakingSlot ? retakeIndex + 1 : Math.min(photos.length + 1, TOTAL_SLOTS)
+  const activeSlotNumber = isRetakingSlot ? retakeIndex + 1 : Math.min(photos.length + 1, totalSlots)
 
   async function sharePhoto() {
     setResultMessage('')
@@ -81,7 +81,7 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
   }
 
   function downloadGif() {
-    if (photos.length !== TOTAL_SLOTS || gifLoading) return
+    if (photos.length !== totalSlots || gifLoading) return
 
     setGifLoading(true)
     setResultMessage('')
@@ -204,7 +204,7 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
 
               {!cameraLoading && !cameraError && (
                 <div className="photo-progress">
-                  Foto {activeSlotNumber} dari {TOTAL_SLOTS}
+                  Foto {activeSlotNumber} dari {totalSlots}
                 </div>
               )}
             </>
@@ -278,10 +278,14 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
           </>
         )}
 
-        {/* Pratinjau 4 slot foto dengan tombol Ulangi per slot */}
+        {/* Pratinjau slot foto dengan tombol Ulangi per slot */}
         {photos.length > 0 && (
-          <div className="cam-ext-slots" aria-label="Daftar slot foto">
-            {Array.from({ length: TOTAL_SLOTS }, (_, index) => {
+          <div
+            className="cam-ext-slots"
+            style={{ gridTemplateColumns: `repeat(${Math.min(totalSlots, 4)}, minmax(0, 1fr))` }}
+            aria-label="Daftar slot foto"
+          >
+            {Array.from({ length: totalSlots }, (_, index) => {
               const photoSrc = photos[index]
               const isCurrentRetake = retakeIndex === index
 
@@ -335,7 +339,7 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
           </div>
         )}
 
-        {photos.length === TOTAL_SLOTS && !finalPhoto && !isRetakingSlot && !cameraError && (
+        {photos.length === totalSlots && !finalPhoto && !isRetakingSlot && !cameraError && (
           <div className="camera-message">
             <span className="camera-loading">♡</span>
             <p>Menyusun photostrip kamu...</p>
@@ -385,7 +389,7 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
             </>
           ) : (
             <>
-              {isRetakingSlot && photos.length === TOTAL_SLOTS && (
+              {isRetakingSlot && photos.length === totalSlots && (
                 <button
                   type="button"
                   className="secondary-button"
@@ -404,14 +408,14 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
                   cameraLoading ||
                   counting ||
                   !!cameraError ||
-                  (photos.length >= TOTAL_SLOTS && !isRetakingSlot)
+                  (photos.length >= totalSlots && !isRetakingSlot)
                 }
               >
                 {counting
                   ? `Bersiap... ${countdown || ''}`
                   : isRetakingSlot
                     ? `◎ Ambil ulang slot ${retakeIndex + 1}`
-                    : `◎ Ambil foto ${photos.length + 1}/${TOTAL_SLOTS}`}
+                    : `◎ Ambil foto ${photos.length + 1}/${totalSlots}`}
               </button>
             </>
           )}
@@ -425,7 +429,7 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
 
         {showFinalView && gifLoading && (
           <p className="cam-ext-result-message" role="status" aria-live="polite">
-            Membuat GIF animasi dari 4 foto...
+            Membuat GIF animasi dari {totalSlots} foto...
           </p>
         )}
 
@@ -434,7 +438,7 @@ export default function CameraModal({ camera, activeTemplate, canUseFilters, onN
             ? '✨ Photostrip siap! Unduh PNG, atau klik "Ulangi" di slot foto mana pun untuk menggantinya.'
             : isRetakingSlot
               ? `Mengulang foto slot ${retakeIndex + 1}. Foto pada slot lain tetap tersimpan.`
-              : `${photos.length} dari ${TOTAL_SLOTS} foto tersimpan. Setiap foto memakai hitung mundur 3 detik.`}
+              : `${photos.length} dari ${totalSlots} foto tersimpan. Setiap foto memakai hitung mundur 3 detik.`}
         </p>
       </section>
 

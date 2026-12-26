@@ -3,19 +3,23 @@ import { getSession } from '../../api.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import TemplatePreview from './TemplatePreview.jsx'
 
-async function getAuthedSupabase() {
+async function getSupabaseClient() {
   const url = import.meta.env.VITE_SUPABASE_URL
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY
   const accessToken = getSession()?.accessToken
 
-  if (!url || !key || !accessToken) return null
+  if (!url || !key) return null
 
   const { createClient } = await import('@supabase/supabase-js')
 
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    global: accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined,
   })
+}
+
+function normalizeKey(value) {
+  return String(value || '').trim().toLowerCase()
 }
 
 export default function TemplatesSection({
@@ -28,9 +32,61 @@ export default function TemplatesSection({
   const { profile, isLoggedIn, openAuth } = useAuth()
   const [selectedCategory, setSelectedCategory] = useState('Semua')
   const [favoriteIdsByUser, setFavoriteIdsByUser] = useState({})
+  const [resolvedIdsBySlug, setResolvedIdsBySlug] = useState({})
   const [togglingId, setTogglingId] = useState('')
   const [favError, setFavError] = useState('')
   const favoriteIds = profile?.id ? favoriteIdsByUser[profile.id] || new Set() : new Set()
+  const hasMissingTemplateId = templates.some((template) => !template.id)
+
+  function getResolvedTemplateId(template) {
+    if (template.id) return String(template.id)
+
+    const slugKey = normalizeKey(template.className || template.slug)
+    const nameKey = normalizeKey(template.name)
+
+    return resolvedIdsBySlug[slugKey] || resolvedIdsBySlug[nameKey] || ''
+  }
+
+  // Sinkronkan UUID template dari Supabase jika prop templates belum memiliki id
+  useEffect(() => {
+    if (!hasMissingTemplateId) return undefined
+
+    let cancelled = false
+
+    async function resolveMissingIds() {
+      try {
+        const client = await getSupabaseClient()
+        if (!client) return
+
+        const { data, error } = await client
+          .from('templates')
+          .select('id, slug, name')
+          .eq('is_active', true)
+
+        if (cancelled || error || !Array.isArray(data)) return
+
+        const nextMap = {}
+
+        for (const row of data) {
+          const slugKey = normalizeKey(row.slug)
+          const nameKey = normalizeKey(row.name)
+
+          if (slugKey) nextMap[slugKey] = String(row.id)
+          if (nameKey) nextMap[nameKey] = String(row.id)
+        }
+
+        setResolvedIdsBySlug((prev) => ({ ...prev, ...nextMap }))
+      } catch {
+        // Abaikan jika Supabase belum dapat dihubungi
+      }
+    }
+
+    resolveMissingIds()
+
+    return () => {
+      cancelled = true
+    }
+  }, [hasMissingTemplateId, isLoggedIn])
 
   // Muat daftar template favorit user dari Supabase saat login
   useEffect(() => {
@@ -40,7 +96,8 @@ export default function TemplatesSection({
 
     async function loadFavorites() {
       try {
-        const client = await getAuthedSupabase()
+        const accessToken = getSession()?.accessToken
+        const client = accessToken ? await getSupabaseClient() : null
         if (!client) {
           throw new Error('Konfigurasi Supabase frontend belum lengkap.')
         }
@@ -83,7 +140,7 @@ export default function TemplatesSection({
   const visibleTemplates = templates
     .map((template, index) => ({ ...template, index }))
     .filter((template) => {
-      const key = String(template.id || template.className)
+      const key = getResolvedTemplateId(template) || String(template.className)
 
       if (selectedCategory === 'Semua') return true
       if (selectedCategory === 'Favorit') return effectiveFavorites.has(key)
@@ -109,42 +166,84 @@ export default function TemplatesSection({
       return
     }
 
-    const templateKey = String(template.id || template.className)
-
-    if (!template.id) {
-      setFavError('Template bawaan belum tersinkron ke database untuk disimpan ke favorit.')
+    const accessToken = getSession()?.accessToken
+    const client = accessToken ? await getSupabaseClient() : null
+    if (!client) {
+      setFavError('Konfigurasi Supabase frontend belum lengkap.')
       return
     }
 
-    const alreadyFavorite = favoriteIds.has(templateKey)
+    let resolvedId = getResolvedTemplateId(template)
+
+    // Jika UUID masih belum tersedia di state, cari langsung ke tabel templates lewat slug/name
+    if (!resolvedId) {
+      const slug = String(template.className || template.slug || '').trim()
+      let found = null
+
+      if (slug) {
+        const { data } = await client
+          .from('templates')
+          .select('id, slug, name')
+          .ilike('slug', slug)
+          .limit(1)
+          .maybeSingle()
+
+        found = data
+      }
+
+      if (!found && template.name) {
+        const { data } = await client
+          .from('templates')
+          .select('id, slug, name')
+          .ilike('name', template.name)
+          .limit(1)
+          .maybeSingle()
+
+        found = data
+      }
+
+      if (found?.id) {
+        resolvedId = String(found.id)
+        const slugKey = normalizeKey(found.slug || slug)
+        const nameKey = normalizeKey(found.name || template.name)
+
+        setResolvedIdsBySlug((prev) => ({
+          ...prev,
+          ...(slugKey ? { [slugKey]: resolvedId } : {}),
+          ...(nameKey ? { [nameKey]: resolvedId } : {}),
+        }))
+      }
+    }
+
+    if (!resolvedId) {
+      setFavError('Template belum ditemukan di database untuk disimpan ke favorit.')
+      return
+    }
+
+    const alreadyFavorite = favoriteIds.has(resolvedId)
 
     // Pembaruan optimistis di UI
     setFavoriteIdsByUser((current) => {
       const next = new Set(current[profile.id] || [])
-      if (alreadyFavorite) next.delete(templateKey)
-      else next.add(templateKey)
+      if (alreadyFavorite) next.delete(resolvedId)
+      else next.add(resolvedId)
       return { ...current, [profile.id]: next }
     })
-    setTogglingId(templateKey)
+    setTogglingId(resolvedId)
 
     try {
-      const client = await getAuthedSupabase()
-      if (!client) {
-        throw new Error('Konfigurasi Supabase frontend belum lengkap.')
-      }
-
       if (alreadyFavorite) {
         const { error } = await client
           .from('template_favorites')
           .delete()
           .eq('user_id', profile.id)
-          .eq('template_id', template.id)
+          .eq('template_id', resolvedId)
 
         if (error) throw error
       } else {
         const { error } = await client
           .from('template_favorites')
-          .insert({ user_id: profile.id, template_id: template.id })
+          .insert({ user_id: profile.id, template_id: resolvedId })
 
         if (error && error.code !== '23505') throw error
       }
@@ -152,8 +251,8 @@ export default function TemplatesSection({
       // Kembalikan state jika gagal
       setFavoriteIdsByUser((current) => {
         const next = new Set(current[profile.id] || [])
-        if (alreadyFavorite) next.add(templateKey)
-        else next.delete(templateKey)
+        if (alreadyFavorite) next.add(resolvedId)
+        else next.delete(resolvedId)
         return { ...current, [profile.id]: next }
       })
       setFavError(err.message || 'Gagal memperbarui template favorit.')
@@ -208,7 +307,7 @@ export default function TemplatesSection({
       ) : (
         <div className="template-grid">
           {visibleTemplates.map((template) => {
-            const templateKey = String(template.id || template.className)
+            const templateKey = getResolvedTemplateId(template) || String(template.className)
             const isFavorited = effectiveFavorites.has(templateKey)
 
             return (

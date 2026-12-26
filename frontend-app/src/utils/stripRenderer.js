@@ -433,7 +433,111 @@ export function renderStrip({ images = null, template, scale = 1 }) {
   return drawStripToCanvas(canvas, { images, template, scale })
 }
 
+async function loadCorsSafeImage(src) {
+  try {
+    return await new Promise((resolve, reject) => {
+      const image = new Image()
+      if (/^https?:\/\//i.test(src)) {
+        image.crossOrigin = 'anonymous'
+      }
+      image.onload = () => resolve(image)
+      image.onerror = reject
+      image.src = src
+    })
+  } catch {
+    // Fallback lewat fetch blob jika browser memblokir gambar cached tanpa header CORS
+    const response = await fetch(src, { mode: 'cors' })
+    if (!response.ok) throw new Error('Gagal memuat gambar template.')
+
+    const blob = await response.blob()
+    const objectUrl = URL.createObjectURL(blob)
+
+    try {
+      return await new Promise((resolve, reject) => {
+        const image = new Image()
+        image.onload = () => resolve(image)
+        image.onerror = reject
+        image.src = objectUrl
+      })
+    } finally {
+      URL.revokeObjectURL(objectUrl)
+    }
+  }
+}
+
+export async function buildOverlayPhotostrip(photos, template) {
+  const overlayUrl = template?.image_url || template?.imageUrl || ''
+  const config = template?.config || {}
+  const canvasCfg = config.canvas || {}
+  const slots = Array.isArray(config.slots) ? config.slots : []
+
+  const width = Number(canvasCfg.width) || 720
+  const height = Number(canvasCfg.height) || 1280
+
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    throw new Error('Tidak dapat membuat photostrip.')
+  }
+
+  let bgImage
+  let photoImages
+
+  try {
+    ;[bgImage, photoImages] = await Promise.all([
+      loadCorsSafeImage(overlayUrl),
+      Promise.all(photos.map(loadCorsSafeImage)),
+    ])
+  } catch {
+    throw new Error('Photostrip gagal dibuat. Silakan ulangi sesi foto.')
+  }
+
+  // Lapisan paling bawah: gambar template PNG penuh sesuai config.canvas
+  ctx.drawImage(bgImage, 0, 0, width, height)
+
+  // Lapisan atas: setiap foto user ditempatkan pada slot.x, slot.y, slot.width, slot.height (object-fit cover)
+  slots.forEach((slot, index) => {
+    const image = photoImages[index]
+    if (!image) return
+
+    const sx = Number(slot.x) || 0
+    const sy = Number(slot.y) || 0
+    const sw = Number(slot.width) || 0
+    const sh = Number(slot.height) || 0
+
+    if (sw <= 0 || sh <= 0) return
+
+    const scale = Math.max(sw / image.width, sh / image.height)
+    const drawWidth = image.width * scale
+    const drawHeight = image.height * scale
+    const drawX = sx + (sw - drawWidth) / 2
+    const drawY = sy + (sh - drawHeight) / 2
+
+    ctx.save()
+    if (slot.radius) {
+      roundedRect(ctx, sx, sy, sw, sh, Number(slot.radius))
+    } else {
+      ctx.beginPath()
+      ctx.rect(sx, sy, sw, sh)
+    }
+    ctx.clip()
+    ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight)
+    ctx.restore()
+  })
+
+  return canvas.toDataURL('image/png')
+}
+
 export async function buildConfiguredPhotostrip(photos, template) {
+  const overlayUrl = template?.image_url || template?.imageUrl
+
+  if (overlayUrl && template?.config?.type === 'overlay') {
+    return buildOverlayPhotostrip(photos, template)
+  }
+
   function loadImage(src) {
     return new Promise((resolve, reject) => {
       const image = new Image()

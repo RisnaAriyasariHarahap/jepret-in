@@ -19,7 +19,24 @@ export const COLOR_FILTERS = [
   { id: 'sepia', name: 'Sepia', css: 'sepia(80%)' },
 ]
 
+export function getTemplateShotCount(template) {
+  const overlayUrl = template?.image_url || template?.imageUrl
+  const slots = template?.config?.slots
+
+  if (
+    overlayUrl &&
+    template?.config?.type === 'overlay' &&
+    Array.isArray(slots) &&
+    slots.length > 0
+  ) {
+    return slots.length
+  }
+
+  return 4
+}
+
 export function usePhotobooth(activeTemplate, canUseFilters) {
+  const totalShots = getTemplateShotCount(activeTemplate)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [cameraLoading, setCameraLoading] = useState(false)
   const [cameraError, setCameraError] = useState('')
@@ -64,7 +81,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     }
   }, [activeFilter, activeColorFilter.css, retakeIndex, soundMuted])
 
-  const needsLiveCamera = cameraOpen && (photos.length < 4 || retakeIndex !== null)
+  const needsLiveCamera = cameraOpen && (photos.length < totalShots || retakeIndex !== null)
 
   // Membuka kamera
   useEffect(() => {
@@ -329,17 +346,17 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     setCountdown(3)
   }, [counting, countdown])
 
-  // Menghentikan kamera setelah empat foto (dan tidak sedang mode ulang slot)
+  // Menghentikan kamera setelah seluruh slot terisi (dan tidak sedang mode ulang slot)
   useEffect(() => {
-    if (photos.length !== 4 || retakeIndex !== null || !streamRef.current) return
+    if (photos.length !== totalShots || retakeIndex !== null || !streamRef.current) return
 
     streamRef.current.getTracks().forEach((track) => track.stop())
     streamRef.current = null
-  }, [photos, retakeIndex])
+  }, [photos, retakeIndex, totalShots])
 
-  // Menyusun empat foto menjadi photostrip PNG
+  // Menyusun foto menjadi photostrip PNG
   useEffect(() => {
-    if (photos.length !== 4 || retakeIndex !== null) return
+    if (photos.length !== totalShots || retakeIndex !== null) return
 
     let cancelled = false
 
@@ -359,7 +376,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     return () => {
       cancelled = true
     }
-  }, [photos, activeTemplate, retakeIndex])
+  }, [photos, activeTemplate, retakeIndex, totalShots])
 
   function stopCamera() {
     if (streamRef.current) {
@@ -396,7 +413,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
       cameraLoading ||
       cameraError ||
       counting ||
-      (photos.length >= 4 && retakeIndex === null)
+      (photos.length >= totalShots && retakeIndex === null)
     ) {
       return
     }
@@ -448,7 +465,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
   }
 
   const effectiveFinalPhoto =
-    photos.length === 4 && retakeIndex === null ? finalPhoto : ''
+    photos.length === totalShots && retakeIndex === null ? finalPhoto : ''
 
   function downloadPhoto() {
     if (!effectiveFinalPhoto) return
@@ -476,6 +493,7 @@ export function usePhotobooth(activeTemplate, canUseFilters) {
     cameraLoading,
     cameraError,
     photos,
+    totalShots,
     retakeIndex,
     countdown,
     counting,
